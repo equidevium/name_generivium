@@ -49,24 +49,25 @@ impl<C: NameConfig> NameFormatting for NameEntity<C> {
             String::with_capacity(self.first_name.len() + self.second_name.len() + splitter.len());
 
         result.push_str(&self.first_name);
-        result.push_str(self.config.name_splitter());
+        result.push_str(splitter);
         result.push_str(&self.second_name);
 
         result
     }
 
     fn full_name_with_title(&self) -> String {
-        let splitter = self.config.title_splitter();
+        let name_splitter = self.config.name_splitter();
+        let title_splitter = self.config.title_splitter();
 
         let mut result = String::with_capacity(
-            self.first_name.len() + self.second_name.len() + self.title.len() + splitter.len() * 2,
+            self.first_name.len() + self.second_name.len() + self.title.len()
+                + name_splitter.len() + title_splitter.len(),
         );
 
         result.push_str(&self.first_name);
-        result.push_str(self.config.name_splitter());
+        result.push_str(name_splitter);
         result.push_str(&self.second_name);
-
-        result.push_str(self.config.title_splitter());
+        result.push_str(title_splitter);
         result.push_str(&self.title);
 
         result
