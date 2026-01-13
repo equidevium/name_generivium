@@ -1,3 +1,6 @@
+use std::fmt;
+use std::fmt::Formatter;
+
 #[derive(Debug, Clone)]
 pub struct GradedSet {
     symbols: Vec<String>,
@@ -10,7 +13,48 @@ pub enum GradedSetError {
     EmptySet,
 }
 
+impl fmt::Display for GradedSetError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            GradedSetError::LengthMismatch { symbols, grades } => {
+                write!(
+                    f,
+                    "length mismatch: {} symbols but {} grades",
+                    symbols, grades
+                )
+            }
+            GradedSetError::EmptySet => write!(f, "graded set must not be empty"),
+        }
+    }
+}
+
+impl std::error::Error for GradedSetError {}
+
 impl GradedSet {
+
+
+    /// Creates a new `GradedSet` from symbols and their grades
+    ///
+    /// # Arguments
+    ///
+    /// * `symbols`: The list f symbols (e.g., vowels, consonants)
+    /// * `grades`: The weight/grade for each symbol
+    ///
+    /// returns: Result<GradedSet, GradedSetError>
+    ///
+    /// # Errors
+    ///
+    /// Returns `GradedSetError::LengthMismatch` if vectors have different lengths.
+    /// Returns `GradedSetError::EmptySet` if vectors are empty.
+    /// 
+    /// # Examples
+    ///
+    /// ```
+    /// let set = GradedSet::new(
+    ///     vec!["a".into(), "e".into()],
+    ///     vec![1.0, 0.8],
+    /// ).unwrap();
+    /// ```
     pub fn new(symbols: Vec<String>, grades: Vec<f32>) -> Result<Self, GradedSetError> {
         if symbols.len() != grades.len() {
             return Err(GradedSetError::LengthMismatch {
@@ -45,50 +89,9 @@ impl GradedSet {
     }
 }
 
-pub struct LinguisticPrefs {
-    pub only_first_name: bool,
-    pub vowels: GradedSet,
-    pub consonants: GradedSet,
-    pub double_vowels: GradedSet,
-    pub double_consonants: GradedSet,
-    pub probability_of_vowel: f64,
-    pub probability_of_double: f64,
-    pub min_syllables: i32,
-    pub max_syllables: i32,
-    pub syllable_grade: f32,
-}
-
-impl LinguisticPrefs {
-    pub fn new(
-        vowels: GradedSet,
-        consonants: GradedSet,
-        double_vowels: GradedSet,
-        double_consonants: GradedSet,
-        probability_of_vowel: f64,
-        probability_of_double: f64,
-        min_syllables: i32,
-        max_syllables: i32,
-        syllable_grade: f32,
-        only_first_name: bool,
-    ) -> Self {
-        Self {
-            vowels,
-            consonants,
-            double_vowels,
-            double_consonants,
-            probability_of_vowel,
-            probability_of_double,
-            min_syllables,
-            max_syllables,
-            syllable_grade,
-            only_first_name,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::graded_set::{GradedSet, GradedSetError};
 
     #[test]
     fn vallidating_collections_size_on_new_graded_set() {
@@ -113,6 +116,21 @@ mod tests {
             }
             _ => panic!("expected LengthMismatch error"),
         }
+    }
+
+    #[test]
+    fn graded_set_new_fails_on_empty_set() {
+        let result = GradedSet::new(vec![], vec![]);
+
+
+        assert!(matches!(result, Err(GradedSetError::EmptySet)));
+    }
+
+    #[test]
+    fn empty_set_error_has_readable_message(){
+        let result = GradedSet::new(vec![], vec![]).unwrap_err();
+
+        assert_eq!(result.to_string(), "graded set must not be empty");
     }
 
     #[test]
@@ -154,33 +172,5 @@ mod tests {
 
         assert_eq!(set.grade(0), Some(0.75));
         assert_eq!(set.grade(1), None);
-    }
-
-    #[test]
-    fn name_prefs_new_wires_fields_correctly() {
-        let vowels = GradedSet::new(vec!["a".into()], vec![1.0]).unwrap();
-        let consonants = GradedSet::new(vec!["b".into()], vec![0.8]).unwrap();
-        let double_vowels = GradedSet::new(vec!["aa".into()], vec![0.5]).unwrap();
-        let double_consonants = GradedSet::new(vec!["bb".into()], vec![0.4]).unwrap();
-
-        let prefs = LinguisticPrefs::new(
-            vowels,
-            consonants,
-            double_vowels,
-            double_consonants,
-            0.4,
-            0.6,
-            3,
-            7,
-            0.9,
-            true,
-        );
-
-        assert_eq!(prefs.vowels.len(), 1);
-        assert_eq!(prefs.consonants.len(), 1);
-        assert_eq!(prefs.min_syllables, 3);
-        assert_eq!(prefs.max_syllables, 7);
-        assert_eq!(prefs.syllable_grade, 0.9);
-        assert!(prefs.only_first_name);
     }
 }

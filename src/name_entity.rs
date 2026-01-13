@@ -101,6 +101,7 @@ impl<C: NameConfig> NameFormatting for NameEntity<C> {
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
 
     #[derive(Debug, Clone, PartialEq)]
@@ -148,5 +149,49 @@ mod tests {
 
         assert_eq!(name.first_name(), "Alice");
         assert_eq!(name.second_name(), "Smith");
+    }
+
+    #[derive(Debug, Clone, PartialEq)]
+    struct OrcConfig;
+
+    impl NameConfig for OrcConfig {
+        fn name_splitter(&self) -> &str { "'" }
+        fn title_splitter(&self) -> &str { " the " }
+        fn parent_name_splitter(&self) -> &str { " son of " }
+    }
+
+    #[test]
+    fn test_orc_name_formatting() {
+        let config = OrcConfig;
+        let mut name = NameEntity::new("Grom".into(), "ash".into(), config);
+
+        assert_eq!(name.full_name(), "Grom'ash");
+
+        name.title = "Destroyer".into();
+        assert_eq!(name.full_name_with_title(), "Grom'ash the Destroyer");
+
+        name.parent_name = "Hellscream".into();
+        assert_eq!(name.full_name_with_title_and_parent(), "Grom'ash the Destroyer son of Hellscream");
+    }
+
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct FlexibleConfig {
+        name_splitter: String,
+        title_splitter: String,
+        parent_name_splitter: String,
+    }
+
+    impl NameConfig for FlexibleConfig {
+        fn name_splitter(&self) -> &str {
+            &self.name_splitter.as_str()
+        }
+
+        fn title_splitter(&self) -> &str {
+            &self.title_splitter.as_str()
+        }
+
+        fn parent_name_splitter(&self) -> &str {
+            &self.parent_name_splitter.as_str()
+        }
     }
 }

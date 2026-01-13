@@ -1,27 +1,47 @@
+use std::fmt;
+use std::fmt::Formatter;
 use crate::name_entity::NameConfig;
 use crate::name_entity::NameEntity;
-use crate::name_prefs::GradedSet;
-use crate::name_prefs::LinguisticPrefs;
+use crate::graded_set::{GradedSet, GradedSetError};
+use crate::linguistic_prefs::{LinguisticPrefs, LinguisticPrefsError};
 use rand::Rng;
+use crate::helpers;
 
+#[derive(Debug, Clone)]
 pub struct NameGenEngine<R: Rng, C: NameConfig> {
     rng: R,
     prefs: LinguisticPrefs,
     config: C,
 }
 
-fn select_syllable_part<'a, RN: Rng>(
-    rng: &mut RN,
-    selected_set: &'a GradedSet
-) -> (&'a str, f32)
-{
-    let length = selected_set.len();
-    let idx = rng.random_range(0..length);
-
-    let part = selected_set.symbol(idx).unwrap();
-    let part_grade = selected_set.grade(idx).unwrap();
-    (part, part_grade)
+#[derive(Debug)]
+pub enum NameGenError {
+    GradedSet(GradedSetError),
+    LinguisticPrefs(LinguisticPrefsError),
 }
+
+impl From<LinguisticPrefsError> for NameGenError {
+    fn from(value: LinguisticPrefsError) -> Self {
+        NameGenError::LinguisticPrefs(value)
+    }
+}
+
+impl From<GradedSetError> for NameGenError {
+    fn from(value: GradedSetError) -> Self {
+        NameGenError::GradedSet(value)
+    }
+}
+
+impl fmt::Display for NameGenError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            NameGenError::GradedSet(e) => write!(f, "graded set error: {}", e),
+            NameGenError::LinguisticPrefs(e) => write!(f, "linguistic prefs error: {}", e),
+        }
+    }
+}
+
+impl std::error::Error for NameGenError {}
 
 impl<R: Rng, C: NameConfig> NameGenEngine<R, C> {
     pub fn new(rng: R, prefs: LinguisticPrefs, config: C) -> Self {
@@ -32,6 +52,26 @@ impl<R: Rng, C: NameConfig> NameGenEngine<R, C> {
         }
     }
 
+    /// Generates a new `NameEntity` using the data passed on the `NameGenEngine`.
+    ///
+    /// Returns `NameEntity<C>` where C the `NameConfig` used in its constructor.
+    ///
+    /// ```no_run
+    ///
+    /// fn trigger_generate_new_name() -> NameEntity {
+    ///     let rng = StdRng::seed_from_u64(42);
+    ///
+    ///     let prefs = generate_dummy_name_prefs();
+    ///
+    ///     let mut engine = NameGenEngine::new(rng, prefs, TestConfig);
+    ///
+    ///     let name = engine.generate_new_name();
+    ///
+    ///     name
+    /// }
+    ///
+    /// ```
+    ///
     pub fn generate_new_name(&mut self) -> NameEntity<C> {
         let first_name = self.run_generator();
 
@@ -84,7 +124,7 @@ impl<R: Rng, C: NameConfig> NameGenEngine<R, C> {
                 (false, false) => consonants,
             };
 
-            let (part, grade) = select_syllable_part(rng, active_grades_set);
+            let (part, grade) = helpers::select_syllable_part(rng, active_grades_set);
             syllable.push_str(part);
             syllable_grade += grade;
 
@@ -105,6 +145,7 @@ impl<R: Rng, C: NameConfig> NameGenEngine<R, C> {
 mod tests {
     use rand::rngs::StdRng;
     use rand::SeedableRng;
+    use crate::helpers::select_syllable_part;
     use super::*;
 
     #[derive(Debug, Clone, PartialEq)]
@@ -124,9 +165,10 @@ mod tests {
 
         let prefs: LinguisticPrefs = LinguisticPrefs::new(
             vowels, consonants, double_vowels, double_consonants, 0.4, 0.6,
-            3, 7, 2.2, false);
+            3, 7, 2.2, false).unwrap();
         prefs
     }
+
 
     #[test]
     fn select_syllable_part_appends_symbol_and_grade() {
@@ -182,5 +224,52 @@ mod tests {
         let name = engine.run_generator();
 
         assert!(!name.is_empty());
+    }
+
+    #[test]
+    fn error_propagation_linguistic_prefs() {
+        fn build_prefs() -> Result<LinguisticPrefs, NameGenError> {
+            let vowels = GradedSet::new(vec!["a".into()], vec![1.0])?;
+            let consonants = GradedSet::new(vec!["b".into()], vec![0.8])?;
+            let double_vowels = GradedSet::new(vec!["aa".into()], vec![0.5])?;
+            let double_consonants = GradedSet::new(vec!["bb".into()], vec![0.4])?;
+
+            // This will fail — min equals max
+            let prefs = LinguisticPrefs::new(
+                vowels, consonants, double_vowels, double_consonants,
+                0.4, 0.6,
+                5, 5,  // Invalid: min == max
+                0.9, true
+            )?;
+
+            Ok(prefs)
+        }
+
+        let result = build_prefs();
+        assert!(matches!(result, Err(NameGenError::LinguisticPrefs(_))));
+    }
+
+    #[test]
+    fn error_propagation_graded_set() {
+        fn build_prefs() -> Result<LinguisticPrefs, NameGenError> {
+            // This will fail — empty vectors
+            let vowels = GradedSet::new(vec![], vec![])?;
+            let consonants = GradedSet::new(vec!["b".into()], vec![0.8])?;
+            let double_vowels = GradedSet::new(vec!["aa".into()], vec![0.5])?;
+            let double_consonants = GradedSet::new(vec!["bb".into()], vec![0.4])?;
+
+            // This will fail — min equals max
+            let prefs = LinguisticPrefs::new(
+                vowels, consonants, double_vowels, double_consonants,
+                0.4, 0.6,
+                5, 6,
+                0.9, true
+            )?;
+
+            Ok(prefs)
+        }
+
+        let result = build_prefs();
+        assert!(matches!(result, Err(NameGenError::GradedSet(_))));
     }
 }
